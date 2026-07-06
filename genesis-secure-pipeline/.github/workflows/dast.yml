@@ -1,0 +1,58 @@
+# =============================================================================
+# DAST — OWASP ZAP baseline against a running instance of the app.
+# The app is a token-gated JSON API, so ZAP mostly exercises security headers,
+# error handling and the public /actuator/health surface. It is therefore run
+# as INFORMATIONAL (non-gating) here — a deliberate, documented choice, since a
+# baseline crawl of a stateless API yields little without authenticated
+# scripting. See docs/PIPELINE.md.
+# =============================================================================
+name: DAST (OWASP ZAP)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'      # weekly, Monday 03:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  zap-baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t genesis:dast .
+
+      - name: Run the app
+        run: |
+          docker run -d --name genesis -p 8080:8080 \
+            -e JWT_SECRET="dast-only-signing-secret-32bytes-minimum" \
+            genesis:dast
+          echo "Waiting for health..."
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/actuator/health >/dev/null; then
+              echo "up"; break
+            fi
+            sleep 3
+          done
+
+      - name: ZAP baseline scan
+        continue-on-error: true      # informational, non-gating (see docs)
+        run: |
+          docker run --network host -v "$PWD:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8080 -r zap-report.html -I
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap-report.html
+          if-no-files-found: warn
+
+      - name: Stop the app
+        if: always()
+        run: docker rm -f genesis || true

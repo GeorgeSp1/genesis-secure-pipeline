@@ -1,0 +1,140 @@
+# =============================================================================
+# PR SECURITY GATE — runs on every pull request into main.
+# THE control point: nothing reaches the trunk without passing here.
+# Every scanner emits SARIF (uploaded on pass AND fail), and the final
+# `security-gate` job fails if any scanner or the build failed. Branch
+# protection then makes this check *required* — that is what turns scanning
+# from advisory into enforcing.
+#
+# Free tooling only (no paid secrets needed):
+#   gitleaks (secrets) · Semgrep OSS (SAST) · Trivy (SCA) · Maven build+tests
+# Checkmarx is the JD's named SAST tool — drop-in swap noted in docs/PIPELINE.md.
+# =============================================================================
+name: PR Security Gate
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-security-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            detect --source=/repo --redact --no-banner \
+            --report-format sarif --report-path /repo/gitleaks.sarif
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+  sast:
+    name: SAST (Semgrep OSS)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Semgrep scan
+        # Rulesets tuned to this stack; --error fails the job on findings.
+        run: |
+          semgrep scan \
+            --config p/java \
+            --config p/owasp-top-ten \
+            --config p/secrets \
+            --sarif --output semgrep.sarif \
+            --error
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  sca:
+    name: SCA (Trivy — dependencies)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: fs
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false        # do NOT silently pass a fixless critical
+          exit-code: '1'               # gate: fail the job on CRITICAL/HIGH
+          format: sarif
+          output: trivy-sca.sarif
+          trivyignores: .trivyignore.yaml
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-sca.sarif
+          category: trivy-sca
+
+  build-test:
+    name: Build & unit tests (Maven)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build, test, and generate SBOM
+        run: mvn -B -e verify
+      - name: Upload SBOM (CycloneDX)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: target/bom.json
+          if-no-files-found: warn
+
+  security-gate:
+    name: Security gate (aggregate)
+    runs-on: ubuntu-latest
+    needs: [secret-scan, sast, sca, build-test]
+    if: always()
+    steps:
+      - name: Enforce all checks passed
+        run: |
+          echo "secret-scan : ${{ needs.secret-scan.result }}"
+          echo "sast        : ${{ needs.sast.result }}"
+          echo "sca         : ${{ needs.sca.result }}"
+          echo "build-test  : ${{ needs.build-test.result }}"
+          if [ "${{ needs.secret-scan.result }}" != "success" ] || \
+             [ "${{ needs.sast.result }}" != "success" ] || \
+             [ "${{ needs.sca.result }}" != "success" ] || \
+             [ "${{ needs.build-test.result }}" != "success" ]; then
+            echo "::error::Security gate failed — one or more checks did not pass."
+            exit 1
+          fi
+          echo "All security checks passed."

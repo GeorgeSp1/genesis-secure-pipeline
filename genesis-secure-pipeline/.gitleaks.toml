@@ -1,0 +1,16 @@
+# gitleaks configuration. Extends the default ruleset.
+# Any allowlisted path/regex needs a reason — suppressions are governed, not silent.
+title = "genesis gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test/demo values that are intentionally non-secret"
+# The demo seed password and DAST signing secret are clearly-labelled,
+# non-production values used only for local exploration and CI.
+regexes = [
+  '''correct-horse-battery''',
+  '''dast-only-signing-secret-32bytes-minimum''',
+  '''test-signing-secret-please-change-32bytes-min''',
+]

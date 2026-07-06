@@ -1,0 +1,12 @@
+# Governed false-positive / accepted-risk allowlist.
+# RULE: every entry needs an owner, a reason, and an expiry date. On expiry the
+# gate re-fails on purpose, so suppressions can't quietly accumulate until a
+# real critical is hidden among them.
+#
+# (Empty by design — add entries only with justification, e.g.)
+# vulnerabilities:
+#   - id: CVE-2024-XXXXX
+#     # owner: your-github-username
+#     # reason: not reachable — the vulnerable codepath is never invoked
+#     # expired_at: 2026-12-31
+vulnerabilities: []

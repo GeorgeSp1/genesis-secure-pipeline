@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: genesis
+  datasource:
+    url: jdbc:h2:mem:genesis;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    show-sql: false
+
+server:
+  error:
+    # Do not leak internals to clients (CWE-209 / CWE-497).
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health          # health only; nothing sensitive exposed
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  jwt:
+    # In production this MUST come from the environment / a secrets manager,
+    # never from source control:  export JWT_SECRET="<32+ byte random>"
+    # If left blank, the app generates an EPHEMERAL dev key at startup and
+    # logs a warning (tokens won't survive a restart). See JwtService.
+    secret: ${JWT_SECRET:}
+    issuer: https://auth.genesis.local
+    audience: genesis-api
+    ttl: PT15M
+
+logging:
+  level:
+    root: INFO

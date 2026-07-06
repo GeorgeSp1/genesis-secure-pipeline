@@ -1,0 +1,14 @@
+# Required review on security-sensitive paths — AND on the gate's own config,
+# because a PR can otherwise edit the pipeline it's about to pass through.
+# Replace @your-github-username with your handle (or a team) after you push.
+
+# Security-critical application code
+/src/main/java/com/example/genesis/security/   @your-github-username
+/src/main/java/com/example/genesis/config/      @your-github-username
+/src/main/java/com/example/genesis/auth/        @your-github-username
+
+# The pipeline and its allowlists — protect the gate's configuration
+/.github/                                        @your-github-username
+/.gitleaks.toml                                  @your-github-username
+/.trivyignore.yaml                               @your-github-username
+/Dockerfile                                      @your-github-username
