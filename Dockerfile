@@ -6,7 +6,7 @@
 # Digests are omitted here so the demo keeps building on a fresh clone; the
 # pipeline's Trivy image scan + Dependabot (docker ecosystem) cover the drift.
 # =============================================================================
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3-eclipse-temurin-26 AS build
 WORKDIR /workspace
 # Resolve dependencies first for better layer caching
 COPY pom.xml ./
