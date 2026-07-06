@@ -1,9 +1,0 @@
-target/
-!.mvn/wrapper/maven-wrapper.jar
-.idea/
-*.iml
-*.class
-.DS_Store
-*.log
-# never commit real secrets
-.env
