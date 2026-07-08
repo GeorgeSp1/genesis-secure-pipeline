@@ -43,7 +43,7 @@ Demo users are seeded at startup (dev profile only): `alice` / `bob`, password `
 
 ## Run it locally
 
-Requires **JDK 21** and **Maven 3.9+**.
+Requires **JDK 21** and **Maven 3.6.3+** (built and tested against **3.8.7**). CI and Docker use their own Maven (3.9), which is independent of your local version.
 
 ```bash
 # 1) build, run tests (incl. the IDOR-block test), generate an SBOM

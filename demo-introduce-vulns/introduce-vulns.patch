@@ -1,0 +1,61 @@
+diff --git a/pom.xml b/pom.xml
+index 5970037..278f0ed 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -69,6 +69,13 @@
+             <scope>runtime</scope>
+         </dependency>
+ 
++        <!-- DELIBERATELY VULNERABLE — DEMO ONLY: Log4Shell (CVE-2021-44228). -->
++        <dependency>
++            <groupId>org.apache.logging.log4j</groupId>
++            <artifactId>log4j-core</artifactId>
++            <version>2.14.1</version>
++        </dependency>
++
+         <!-- Test -->
+         <dependency>
+             <groupId>org.springframework.boot</groupId>
+diff --git a/src/main/java/com/example/genesis/player/PlayerSearchController.java b/src/main/java/com/example/genesis/player/PlayerSearchController.java
+new file mode 100644
+index 0000000..8058c1d
+--- /dev/null
++++ b/src/main/java/com/example/genesis/player/PlayerSearchController.java
+@@ -0,0 +1,37 @@
++package com.example.genesis.player;
++
++import com.example.genesis.security.AuthenticatedUser;
++import jakarta.persistence.EntityManager;
++import jakarta.persistence.PersistenceContext;
++import org.springframework.security.core.annotation.AuthenticationPrincipal;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++import java.util.List;
++
++/**
++ * "Player search" feature.
++ *
++ * !!! DELIBERATELY VULNERABLE — DEMO ONLY !!!
++ * The username is concatenated straight into a native SQL query, so it is
++ * interpreted as SQL, not data -> SQL injection (CWE-89, OWASP A03).
++ * Example payload:  /api/players/search?username=' OR '1'='1
++ * This exists purely to watch the SAST gate (Semgrep) block the PR.
++ */
++@RestController
++@RequestMapping("/api/players")
++public class PlayerSearchController {
++
++    @PersistenceContext
++    private EntityManager em;
++
++    @GetMapping("/search")
++    @SuppressWarnings("unchecked")
++    public List<Object> search(@AuthenticationPrincipal AuthenticatedUser caller,
++                               @RequestParam String username) {
++        String sql = "SELECT id, username FROM app_user WHERE username = '" + username + "'";
++        return em.createNativeQuery(sql).getResultList();
++    }
++}
